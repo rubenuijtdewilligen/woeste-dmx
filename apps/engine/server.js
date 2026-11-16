@@ -2,6 +2,14 @@ import express from "express";
 import http from "http";
 import { Server } from "socket.io";
 import D1024 from "node-d1024";
+import path from "path";
+import { fileURLToPath } from "url";
+import { exec } from "child_process";
+import fs from "fs";
+import os from "os";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 import { initFixtures, PAR_ADDRESSES } from "./config/fixtures.js";
 import { state, updateState } from "./engine/state.js";
@@ -175,6 +183,55 @@ function emitCalState() {
   });
 }
 
+app.use(express.static(path.join(__dirname, "../monitor")));
+
+let driverInfo = {
+  socketConnected: false,
+  dmxConnected: false,
+  error: "No status received from driver yet",
+  lastSeen: null,
+};
+
+app.get("/api/system", (req, res) => {
+  exec("pm2 jlist", (err, stdout) => {
+    let processes = [];
+    if (!err && stdout) {
+      try {
+        const list = JSON.parse(stdout);
+        processes = list.map((p) => ({
+          name: p.name,
+          status: p.pm2_env?.status || "unknown",
+          cpu: p.monit?.cpu ?? 0,
+          memoryMB: Math.round((p.monit?.memory ?? 0) / 1024 / 1024),
+          restarts: p.pm2_env?.restart_time ?? 0,
+          uptime: p.pm2_env?.pm_uptime ?? null,
+        }));
+      } catch (e) {}
+    }
+
+    const logDir = path.join(os.homedir(), ".pm2", "logs");
+    const readTail = (filename) => {
+      try {
+        const content = fs.readFileSync(path.join(logDir, filename), "utf8");
+        return content.split("\n").slice(-40).join("\n");
+      } catch {
+        return `(Unable to read ${filename} - is PM2 running?)`;
+      }
+    };
+
+    res.json({
+      driver: driverInfo,
+      processes,
+      logs: {
+        engineOut: readTail("dmx-engine-out.log"),
+        engineErr: readTail("dmx-engine-error.log"),
+        driverOut: readTail("dmx-driver-out.log"),
+        driverErr: readTail("dmx-driver-error.log"),
+      },
+    });
+  });
+});
+
 io.on("connection", (socket) => {
   socket.emit("state", state);
   socket.on("updateState", (data) => handleStateUpdate(data));
@@ -215,6 +272,28 @@ io.on("connection", (socket) => {
     }
 
     emitCalState();
+  });
+
+  socket.emit("driverStatus", driverInfo);
+
+  socket.on("driverStatus", (data) => {
+    socket.isPiDriver = true;
+    driverInfo = {
+      socketConnected: true,
+      dmxConnected: Boolean(data.dmxConnected),
+      error: data.error || null,
+      lastSeen: Date.now(),
+    };
+    io.emit("driverStatus", driverInfo);
+  });
+
+  socket.on("disconnect", () => {
+    if (socket.isPiDriver) {
+      driverInfo.socketConnected = false;
+      driverInfo.dmxConnected = false;
+      driverInfo.error = "Socket connection with pi-driver lost";
+      io.emit("driverStatus", driverInfo);
+    }
   });
 });
 

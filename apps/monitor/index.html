@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Woeste DMX — Live Monitor</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+      :root {
+        --bg: #0f1115;
+        --card: #181b22;
+        --border: #2a2f3a;
+        --text: #e6e8ec;
+        --muted: #8b92a2;
+        --green: #00e676;
+        --red: #ff5252;
+        --amber: #ffab40;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px;
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+      h1 {
+        font-size: 1.3rem;
+        margin: 0 0 16px 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      h2 {
+        font-size: 0.9rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+        margin: 0 0 12px 0;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 6px;
+        font-size: 0.78rem;
+        font-weight: 700;
+      }
+      .ok {
+        background: rgba(0, 230, 118, 0.15);
+        color: var(--green);
+      }
+      .err {
+        background: rgba(255, 82, 82, 0.15);
+        color: var(--red);
+      }
+      .warn {
+        background: rgba(255, 171, 64, 0.15);
+        color: var(--amber);
+      }
+
+      /* State table */
+      .kv {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--border);
+        font-size: 0.9rem;
+      }
+      .kv:last-child {
+        border-bottom: none;
+      }
+      .kv span:last-child {
+        font-family: monospace;
+        font-weight: 600;
+      }
+
+      /* Par Visualizer */
+      .pars-row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 8px;
+      }
+      .par-lamp {
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        border: 2px solid #444;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.7rem;
+        font-weight: bold;
+        color: #fff;
+        text-shadow: 0 1px 2px #000;
+        transition: background-color 0.05s linear;
+      }
+
+      /* Spots Visualizer */
+      .spots-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .spot-box {
+        background: #12141a;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px;
+        font-size: 0.85rem;
+      }
+      .spot-dot {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        margin-right: 6px;
+        vertical-align: middle;
+        border: 1px solid #666;
+      }
+
+      /* PM2 & Logs */
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.85rem;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 6px 4px;
+        border-bottom: 1px solid var(--border);
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+      }
+      .tab {
+        background: #232732;
+        color: var(--text);
+        border: 1px solid var(--border);
+        padding: 5px 10px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 0.8rem;
+      }
+      .tab.active {
+        background: #3b82f6;
+        border-color: #3b82f6;
+      }
+      pre {
+        background: #090a0d;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px;
+        font-size: 0.78rem;
+        line-height: 1.4;
+        max-height: 280px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+        margin: 0;
+        color: #cbd5e1;
+      }
+
+      /* DMX Universe Matrix (512 kanalen) */
+      .dmx-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+        gap: 4px;
+        margin-top: 10px;
+      }
+      .dmx-cell {
+        background: #12141a;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 3px 2px;
+        text-align: center;
+        font-family: monospace;
+        font-size: 0.7rem;
+        line-height: 1.2;
+        color: var(--muted);
+        transition:
+          background-color 0.05s linear,
+          border-color 0.05s linear;
+      }
+      .dmx-cell.active {
+        border-color: #3b82f6;
+        color: #fff;
+        font-weight: bold;
+      }
+      .dmx-ch {
+        font-size: 0.6rem;
+        opacity: 0.65;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>
+      🎛️ Woeste DMX Monitor
+      <span id="connBadge" class="badge err">Engine Offline</span>
+    </h1>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Active Scene & State</h2>
+        <div class="kv"><span>Palette</span><span id="st-palette">-</span></div>
+        <div class="kv">
+          <span>Spot movement</span><span id="st-spotMove">-</span>
+        </div>
+        <div class="kv">
+          <span>Spot position</span><span id="st-spotPosition">-</span>
+        </div>
+        <div class="kv">
+          <span>BPM / Master</span><span id="st-bpm">-</span>
+        </div>
+        <div class="kv">
+          <span>Prism / Strobe / Blinder</span><span id="st-fx">-</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Hardware & Pi-Driver</h2>
+        <div class="kv">
+          <span>Driver connection</span>
+          <span id="drv-socket"><span class="badge err">Offline</span></span>
+        </div>
+        <div class="kv">
+          <span>QuickDMX D1024 USB</span>
+          <span id="drv-usb"><span class="badge err">Disconnected</span></span>
+        </div>
+        <div class="kv">
+          <span>Last heartbeat</span>
+          <span id="drv-seen">-</span>
+        </div>
+        <div class="kv">
+          <span>Message</span>
+          <span id="drv-err" style="color: var(--muted); font-weight: normal"
+            >-</span
+          >
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>PM2 Processes</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Status</th>
+              <th>CPU</th>
+              <th>RAM</th>
+              <th>Restarts</th>
+            </tr>
+          </thead>
+          <tbody id="pm2-body">
+            <tr>
+              <td colspan="5" style="color: var(--muted)">Loading...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 16px">
+      <h2>Live Light Output (30 FPS)</h2>
+      <div style="font-size: 0.8rem; color: var(--muted); margin-bottom: 4px">
+        11x CompactPar 7 Tri + Blinders:
+        <strong id="blinder-val">OFF</strong>
+      </div>
+      <div class="pars-row" id="pars-container"></div>
+
+      <div style="font-size: 0.8rem; color: var(--muted); margin: 16px 0 8px 0">
+        4x Shark Spot One
+      </div>
+      <div class="spots-grid" id="spots-container"></div>
+    </div>
+
+    <div class="card" style="margin-bottom: 16px">
+      <div
+        style="
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 8px;
+        "
+      >
+        <h2 style="margin: 0">Live DMX Universe (Ch 1 – 512)</h2>
+        <label style="font-size: 0.8rem; color: var(--muted); cursor: pointer">
+          <input
+            type="checkbox"
+            id="chkOnlyActive"
+            onchange="toggleOnlyActive(this.checked)"
+          />
+          Alleen actieve kanalen (> 0)
+        </label>
+      </div>
+      <div class="dmx-grid" id="dmx-grid"></div>
+    </div>
+
+    <div class="card">
+      <h2>PM2 Logs (refreshes every 3s)</h2>
+      <div class="tabs">
+        <button class="tab active" onclick="selectLog('engineOut', this)">
+          engine-out
+        </button>
+        <button class="tab" onclick="selectLog('engineErr', this)">
+          engine-error
+        </button>
+        <button class="tab" onclick="selectLog('driverOut', this)">
+          driver-out
+        </button>
+        <button class="tab" onclick="selectLog('driverErr', this)">
+          driver-error
+        </button>
+      </div>
+      <pre id="log-box">Fetching logs...</pre>
+    </div>
+
+    <script>
+      const socket = io();
+      const PAR_ADDRESSES = [57, 65, 73, 81, 89, 97, 105, 113, 121, 129, 137];
+      const SPOTS = [
+        { key: "frontLeft", label: "Front Left", addr: 43 },
+        { key: "frontRight", label: "Front Right", addr: 1 },
+        { key: "rearLeft", label: "Rear Left", addr: 29 },
+        { key: "rearRight", label: "Rear Right", addr: 15 },
+      ];
+      const SPOT_COLORS = {
+        0: "#ffffff",
+        1: "#ff1744",
+        2: "#ff9100",
+        3: "#2979ff",
+        4: "#00e676",
+        5: "#ffea00",
+        6: "#f50057",
+        7: "#00e5ff",
+      };
+
+      // Build lamp elements
+      const parsContainer = document.getElementById("pars-container");
+      PAR_ADDRESSES.forEach((addr, i) => {
+        const el = document.createElement("div");
+        el.className = "par-lamp";
+        el.id = `par-${i}`;
+        el.innerText = i + 1;
+        parsContainer.appendChild(el);
+      });
+
+      const spotsContainer = document.getElementById("spots-container");
+      SPOTS.forEach((s) => {
+        const el = document.createElement("div");
+        el.className = "spot-box";
+        el.innerHTML = `
+          <div><span class="spot-dot" id="spot-dot-${s.key}"></span><strong>${s.label}</strong> (ch ${s.addr})</div>
+          <div style="font-family: monospace; color: var(--muted); margin-top: 4px" id="spot-info-${s.key}">
+            Pan: - | Tilt: - | Dim: -
+          </div>
+        `;
+        spotsContainer.appendChild(el);
+      });
+
+      // Bepaal welk apparaat bij welk DMX-kanaal hoort (voor de hover tooltip)
+      function getFixtureLabel(ch) {
+        if (ch >= 1 && ch <= 14) return `Spot Rechts Voor (ch +${ch - 1})`;
+        if (ch >= 15 && ch <= 28) return `Spot Rechts Achter (ch +${ch - 15})`;
+        if (ch >= 29 && ch <= 42) return `Spot Links Achter (ch +${ch - 29})`;
+        if (ch >= 43 && ch <= 56) return `Spot Links Voor (ch +${ch - 43})`;
+        for (let i = 0; i < PAR_ADDRESSES.length; i++) {
+          const start = PAR_ADDRESSES[i];
+          if (ch >= start && ch <= start + 6) {
+            return `Par ${i + 1} (ch +${ch - start})`;
+          }
+        }
+        if (ch === 510) return "Blinder 1";
+        if (ch === 511) return "Blinder 2";
+        return "Ongebruikt";
+      }
+
+      // Bouw de 512 DMX-cellen éénmalig op
+      const dmxGrid = document.getElementById("dmx-grid");
+      const dmxCells = [];
+      const dmxVals = [];
+      let onlyActiveDmx = false;
+
+      for (let ch = 1; ch <= 512; ch++) {
+        const cell = document.createElement("div");
+        cell.className = "dmx-cell";
+        cell.title = `Kanaal ${ch}: ${getFixtureLabel(ch)}`;
+        cell.innerHTML = `<span class="dmx-ch">${ch}</span><span id="dmx-v-${ch}">0</span>`;
+        dmxGrid.appendChild(cell);
+        dmxCells[ch] = cell;
+        dmxVals[ch] = document.getElementById(`dmx-v-${ch}`);
+      }
+
+      function toggleOnlyActive(checked) {
+        onlyActiveDmx = checked;
+        for (let ch = 1; ch <= 512; ch++) {
+          const val = Number(dmxVals[ch].innerText);
+          dmxCells[ch].style.display =
+            onlyActiveDmx && val === 0 ? "none" : "block";
+        }
+      }
+
+      // Socket events
+      socket.on("connect", () => {
+        const b = document.getElementById("connBadge");
+        b.className = "badge ok";
+        b.innerText = "Engine Online";
+      });
+
+      socket.on("disconnect", () => {
+        const b = document.getElementById("connBadge");
+        b.className = "badge err";
+        b.innerText = "Engine Offline";
+      });
+
+      socket.on("state", (st) => {
+        document.getElementById("st-palette").innerText = st.palette;
+        document.getElementById("st-spotMove").innerText = st.spotMove;
+        document.getElementById("st-spotPosition").innerText = st.spotPosition;
+        document.getElementById("st-bpm").innerText =
+          `${st.bpm} BPM / ${st.masterDimmer}%`;
+        document.getElementById("st-fx").innerText =
+          `Prism: ${st.prism ? "ON" : "OFF"} | Strobe: ${st.strobe ? "ON" : "OFF"} | Blinder: ${st.blinder ? "ON" : "OFF"}`;
+      });
+
+      socket.on("driverStatus", (drv) => {
+        document.getElementById("drv-socket").innerHTML = drv.socketConnected
+          ? '<span class="badge ok">Connected</span>'
+          : '<span class="badge err">Offline</span>';
+        document.getElementById("drv-usb").innerHTML = drv.dmxConnected
+          ? '<span class="badge ok">Active (D1024)</span>'
+          : '<span class="badge err">No USB</span>';
+        document.getElementById("drv-seen").innerText = drv.lastSeen
+          ? new Date(drv.lastSeen).toLocaleTimeString("en-GB")
+          : "-";
+        document.getElementById("drv-err").innerText = drv.error || "No errors";
+      });
+
+      socket.on("dmxFrame", (frame) => {
+        // Update alle 512 DMX-kanalen in het raster
+        for (let ch = 1; ch <= 512; ch++) {
+          const val = frame[ch - 1] || 0;
+          const cell = dmxCells[ch];
+          if (dmxVals[ch].innerText !== String(val)) {
+            dmxVals[ch].innerText = val;
+            if (val > 0) {
+              cell.classList.add("active");
+              cell.style.backgroundColor = `rgba(59, 130, 246, ${0.12 + (val / 255) * 0.45})`;
+              if (onlyActiveDmx) cell.style.display = "block";
+            } else {
+              cell.classList.remove("active");
+              cell.style.backgroundColor = "";
+              if (onlyActiveDmx) cell.style.display = "none";
+            }
+          }
+        }
+
+        // Update Pars (CompactPar7Tri: +0 = Dimmer, +1 = R, +2 = G, +3 = B)
+        PAR_ADDRESSES.forEach((addr, idx) => {
+          const base = addr - 1;
+          const dim = (frame[base] || 0) / 255;
+          const r = frame[base + 1] || 0;
+          const g = frame[base + 2] || 0;
+          const b = frame[base + 3] || 0;
+          const el = document.getElementById(`par-${idx}`);
+          el.style.backgroundColor = `rgb(${Math.round(r * dim)}, ${Math.round(g * dim)}, ${Math.round(b * dim)})`;
+        });
+
+        // Update Spots (SharkSpotOne: +0 = Pan, +2 = Tilt, +5 = Dimmer, +7 = Color)
+        SPOTS.forEach((s) => {
+          const base = s.addr - 1;
+          const pan = frame[base] || 0;
+          const tilt = frame[base + 2] || 0;
+          const dim = frame[base + 5] || 0;
+          const colorVal = frame[base + 7] || 0;
+
+          // Vertaal DMX-waarde van het kleurenwiel naar een kleur in de UI
+          let spotHex = "#ffffff";
+          if (colorVal >= 10 && colorVal < 20)
+            spotHex = "#ff1744"; // Rood
+          else if (colorVal >= 20 && colorVal < 30)
+            spotHex = "#ff9100"; // Oranje
+          else if (colorVal >= 30 && colorVal < 40)
+            spotHex = "#2979ff"; // Blauw
+          else if (colorVal >= 40 && colorVal < 50)
+            spotHex = "#00e676"; // Groen
+          else if (colorVal >= 50 && colorVal < 60)
+            spotHex = "#ffea00"; // Geel
+          else if (colorVal >= 60 && colorVal < 70)
+            spotHex = "#f50057"; // Roze/Magenta
+          else if (colorVal >= 70) spotHex = "#00e5ff"; // Cyaan
+
+          document.getElementById(`spot-info-${s.key}`).innerText =
+            `Pan: ${pan} | Tilt: ${tilt} | Dim: ${Math.round((dim / 255) * 100)}%`;
+          const dot = document.getElementById(`spot-dot-${s.key}`);
+          dot.style.backgroundColor = dim > 0 ? spotHex : "#111";
+        });
+
+        // Update Blinders (ch 510 & 511)
+        const b1 = frame[509] || 0;
+        const b2 = frame[510] || 0;
+        document.getElementById("blinder-val").innerText =
+          b1 > 0 || b2 > 0 ? `AAN (${b1} / ${b2})` : "UIT";
+      });
+
+      // PM2 & Logs polling
+      let currentLogKey = "engineOut";
+      let cachedLogs = {};
+
+      function selectLog(key, btn) {
+        currentLogKey = key;
+        document
+          .querySelectorAll(".tab")
+          .forEach((t) => t.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("log-box").innerText =
+          cachedLogs[currentLogKey] || "No logs...";
+      }
+
+      async function fetchSystem() {
+        try {
+          const res = await fetch("/api/system");
+          const data = await res.json();
+          cachedLogs = data.logs || {};
+          document.getElementById("log-box").innerText =
+            cachedLogs[currentLogKey] || "No logs...";
+
+          const tbody = document.getElementById("pm2-body");
+          if (!data.processes || data.processes.length === 0) {
+            tbody.innerHTML =
+              '<tr><td colspan="5" style="color: var(--muted)">No PM2 processes found</td></tr>';
+            return;
+          }
+          tbody.innerHTML = data.processes
+            .map((p) => {
+              const badgeClass = p.status === "online" ? "ok" : "err";
+              return `<tr>
+                <td><strong>${p.name}</strong></td>
+                <td><span class="badge ${badgeClass}">${p.status}</span></td>
+                <td>${p.cpu}%</td>
+                <td>${p.memoryMB} MB</td>
+                <td>${p.restarts}</td>
+              </tr>`;
+            })
+            .join("");
+        } catch (e) {
+          console.error(e);
+        }
+      }
+
+      fetchSystem();
+      setInterval(fetchSystem, 3000);
+    </script>
+  </body>
+</html>
