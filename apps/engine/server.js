@@ -11,7 +11,13 @@ import os from "os";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-import { initFixtures, PAR_ADDRESSES } from "./config/fixtures.js";
+import {
+  initFixtures,
+  PAR_ADDRESSES,
+  NO_GREEN_ADDRESSES,
+  NO_RED_ADDRESSES,
+  ONLY_RED_ADDRESSES,
+} from "./config/fixtures.js";
 import { state, updateState } from "./engine/state.js";
 import { getParColor, getSpotColorIndices } from "./engine/palettes.js";
 import { calculateSpotPanTilt } from "./engine/movements.js";
@@ -97,24 +103,40 @@ setInterval(() => {
   }
 
   pars.forEach((par, idx) => {
-    if (state.blinder) {
-      par.setDimmer(255);
-      par.setColor(255, 255, 255);
-      par.setStrobe(0);
-    } else {
-      par.setDimmer(Math.round(255 * masterRatio));
+    const restrictedParAddresses = new Set([
+      ...NO_GREEN_ADDRESSES,
+      ...NO_RED_ADDRESSES,
+      ...ONLY_RED_ADDRESSES,
+    ]);
 
-      const [r, g, b] = getParColor(
-        state.palette,
-        idx,
-        PAR_ADDRESSES,
-        moveStep,
-        isFlipped,
-      );
+    pars.forEach((par, idx) => {
+      const address = PAR_ADDRESSES[idx];
 
-      par.setColor(r, g, b);
-      par.setStrobe(state.strobe ? 15 : 0);
-    }
+      if (state.blinder) {
+        if (restrictedParAddresses.has(address)) {
+          par.setDimmer(0);
+          par.setColor(0, 0, 0);
+          par.setStrobe(0);
+        } else {
+          par.setDimmer(255);
+          par.setColor(255, 255, 255);
+          par.setStrobe(0);
+        }
+      } else {
+        par.setDimmer(Math.round(255 * masterRatio));
+
+        const [r, g, b] = getParColor(
+          state.palette,
+          idx,
+          PAR_ADDRESSES,
+          moveStep,
+          isFlipped,
+        );
+
+        par.setColor(r, g, b);
+        par.setStrobe(state.strobe ? 15 : 0);
+      }
+    });
   });
 
   blinders.forEach((b) => {
