@@ -501,20 +501,23 @@
           const colorVal = frame[base + 7] || 0;
 
           // Vertaal DMX-waarde van het kleurenwiel naar een kleur in de UI
-          let spotHex = "#ffffff";
-          if (colorVal >= 10 && colorVal < 20)
-            spotHex = "#ff1744"; // Rood
-          else if (colorVal >= 20 && colorVal < 30)
-            spotHex = "#ff9100"; // Oranje
-          else if (colorVal >= 30 && colorVal < 40)
-            spotHex = "#2979ff"; // Blauw
-          else if (colorVal >= 40 && colorVal < 50)
-            spotHex = "#00e676"; // Groen
-          else if (colorVal >= 50 && colorVal < 60)
-            spotHex = "#ffea00"; // Geel
-          else if (colorVal >= 60 && colorVal < 70)
-            spotHex = "#f50057"; // Roze/Magenta
-          else if (colorVal >= 70) spotHex = "#00e5ff"; // Cyaan
+          // Vertaal Channel 8 DMX-waarde naar de juiste kleur op het kleurenwiel
+          let spotHex = "#ffffff"; // 0-24: White
+          if (colorVal >= 25 && colorVal <= 50)
+            spotHex = "#ff1744"; // Color 1: Red
+          else if (colorVal >= 51 && colorVal <= 75)
+            spotHex = "#ffea00"; // Color 2: Yellow
+          else if (colorVal >= 76 && colorVal <= 100)
+            spotHex = "#00e5ff"; // Color 3: Cyan
+          else if (colorVal >= 101 && colorVal <= 125)
+            spotHex = "#00e676"; // Color 4: Green
+          else if (colorVal >= 126 && colorVal <= 150)
+            spotHex = "#ff9100"; // Color 5: Orange
+          else if (colorVal >= 151 && colorVal <= 175)
+            spotHex = "#f50057"; // Color 6: Pink/Magenta
+          else if (colorVal >= 176 && colorVal <= 200)
+            spotHex = "#2979ff"; // Color 7: Blue
+          else if (colorVal > 200) spotHex = "#e879f9"; // 201-255: Rainbow
 
           document.getElementById(`spot-info-${s.key}`).innerText =
             `Pan: ${pan} | Tilt: ${tilt} | Dim: ${Math.round((dim / 255) * 100)}%`;
