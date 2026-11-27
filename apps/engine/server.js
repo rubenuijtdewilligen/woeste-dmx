@@ -162,23 +162,32 @@ setInterval(() => {
     rearLeft: finalSpotColorB,
   };
 
+  const isStaticSpot = !state.blinder && state.spotMove === "none";
+
   Object.entries(spots).forEach(([key, spot]) => {
     if (state.blinder) {
       spot.setDimmer(255);
       spot.setColor(0);
       spot.setShutter(true, 0);
+      spot.setPrism(false);
+    } else if (isStaticSpot) {
+      spot.setDimmer(Math.round(255 * masterRatio));
+      spot.setColor(0);
+      spot.setShutter(true, state.strobe ? 200 : 0);
+      spot.setPrism(false);
     } else {
       spot.setDimmer(Math.round(255 * masterRatio));
       spot.setColor(spotColorAssignments[key] ?? 0);
       spot.setShutter(true, state.strobe ? 200 : 0);
+      spot.setPrism(state.prism);
     }
 
-    spot.setPrism(state.prism);
     const { pan, tilt } = calculateSpotPanTilt(
       key,
       state.spotMove,
       state.spotPosition,
       moveStep,
+      state.circleRadius,
     );
     spot.setPan(pan);
     spot.setTilt(tilt);

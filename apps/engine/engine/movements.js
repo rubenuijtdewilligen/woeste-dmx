@@ -49,57 +49,25 @@ staticPositions["recht_naar_beneden"] = {
   rearRight: { pan: 455, tilt: 135 },
 };
 
-export function calculateSpotPanTilt(key, spotMove, spotPosition, moveStep) {
+export function calculateSpotPanTilt(
+  key,
+  spotMove,
+  spotPosition,
+  moveStep,
+  circleRadius = 190,
+) {
   const base = spotBases[key];
   let targetPan = base.basePan;
   let targetTilt = base.baseTilt;
 
   if (spotMove !== "none") {
     const invert = base.invertPan ? -1 : 1;
-    const isLeft = key === "frontLeft" || key === "rearLeft";
-    const phase = isLeft ? 0 : Math.PI;
 
     switch (spotMove) {
       case "circle-floor": {
-        const radius = 190;
+        const radius = Math.max(20, Math.min(260, Number(circleRadius) || 190));
         targetPan += Math.cos(moveStep) * radius * invert;
         targetTilt += Math.sin(moveStep) * (radius * 0.45);
-        break;
-      }
-
-      case "circle-wall": {
-        const panRadius = 150;
-        const tiltRadius = 110;
-        targetPan += Math.cos(moveStep + phase) * panRadius * invert;
-        targetTilt += Math.sin(moveStep + phase) * tiltRadius;
-        break;
-      }
-
-      case "cross": {
-        const panSwing = 160;
-        const tiltSwing = 85;
-        targetPan += Math.sin(moveStep + phase) * panSwing * invert;
-        targetTilt += Math.cos(moveStep + phase) * tiltSwing;
-        break;
-      }
-
-      case "wave": {
-        const spotPhaseMap = {
-          frontLeft: 0,
-          frontRight: Math.PI * 0.5,
-          rearLeft: Math.PI,
-          rearRight: Math.PI * 1.5,
-        };
-        const p = spotPhaseMap[key] ?? 0;
-        targetPan += Math.sin(moveStep * 1.5 + p) * 90 * invert;
-        targetTilt += Math.sin(moveStep * 2 + p) * 100;
-        break;
-      }
-
-      case "scissors": {
-        const scissorAngle = Math.sin(moveStep * 1.5) * 140;
-        targetPan += scissorAngle * invert;
-        targetTilt += Math.cos(moveStep * 1.5 + phase) * 55;
         break;
       }
     }

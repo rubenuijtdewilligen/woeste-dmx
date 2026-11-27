@@ -96,20 +96,17 @@ function applyHardwareLimits(r, g, b, address, { compensate = false } = {}) {
   let outG = g;
   let outB = b;
 
-  // Par kan fysiek alleen rood maken
   if (ONLY_RED_ADDRESSES.includes(address)) {
     if (compensate) {
       const intensity = Math.max(outR, outG, outB);
       return [intensity, 0, 0];
     }
-    // Alleen aan bij puur rood (zonder groen of blauw)
     if (r > 0 && g === 0 && b === 0) {
       return [r, 0, 0];
     }
     return [0, 0, 0];
   }
 
-  // Par mist fysiek groen
   if (NO_GREEN_ADDRESSES.includes(address)) {
     if (compensate && outG > 0) {
       const greenCompensate = Math.round(outG * 0.5);
@@ -121,7 +118,6 @@ function applyHardwareLimits(r, g, b, address, { compensate = false } = {}) {
     outG = 0;
   }
 
-  // Par mist fysiek rood
   if (NO_RED_ADDRESSES.includes(address)) {
     if (compensate && outR > 0) {
       const redCompensate = Math.round(outR * 0.5);
