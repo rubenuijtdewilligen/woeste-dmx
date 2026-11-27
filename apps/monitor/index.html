@@ -350,18 +350,30 @@
         { key: "rearLeft", label: "Rear Left", addr: 29 },
         { key: "rearRight", label: "Rear Right", addr: 15 },
       ];
+
       const SPOT_COLORS = {
-        0: "#ffffff",
-        1: "#ff1744",
-        2: "#ff9100",
-        3: "#2979ff",
-        4: "#00e676",
-        5: "#ffea00",
-        6: "#f50057",
-        7: "#00e5ff",
+        0: "#ffffff", // White
+        1: "#ff1744", // Red
+        2: "#ffea00", // Yellow
+        3: "#00e5ff", // Cyan
+        4: "#00e676", // Green
+        5: "#ff9100", // Orange
+        6: "#f50057", // Pink
+        7: "#2979ff", // Blue
       };
 
-      // Build lamp elements
+      function getSpotColorHex(colorVal) {
+        if (colorVal >= 25 && colorVal <= 50) return SPOT_COLORS[1];
+        if (colorVal >= 51 && colorVal <= 75) return SPOT_COLORS[2];
+        if (colorVal >= 76 && colorVal <= 100) return SPOT_COLORS[3];
+        if (colorVal >= 101 && colorVal <= 125) return SPOT_COLORS[4];
+        if (colorVal >= 126 && colorVal <= 150) return SPOT_COLORS[5];
+        if (colorVal >= 151 && colorVal <= 175) return SPOT_COLORS[6];
+        if (colorVal >= 176 && colorVal <= 200) return SPOT_COLORS[7];
+        if (colorVal > 200) return "#e879f9"; // rainbow
+        return SPOT_COLORS[0];
+      }
+
       const parsContainer = document.getElementById("pars-container");
       PAR_ADDRESSES.forEach((addr, i) => {
         const el = document.createElement("div");
@@ -384,7 +396,6 @@
         spotsContainer.appendChild(el);
       });
 
-      // Bepaal welk apparaat bij welk DMX-kanaal hoort (voor de hover tooltip)
       function getFixtureLabel(ch) {
         if (ch >= 1 && ch <= 14) return `Spot Rechts Voor (ch +${ch - 1})`;
         if (ch >= 15 && ch <= 28) return `Spot Rechts Achter (ch +${ch - 15})`;
@@ -401,7 +412,6 @@
         return "Ongebruikt";
       }
 
-      // Bouw de 512 DMX-cellen éénmalig op
       const dmxGrid = document.getElementById("dmx-grid");
       const dmxCells = [];
       const dmxVals = [];
@@ -426,7 +436,6 @@
         }
       }
 
-      // Socket events
       socket.on("connect", () => {
         const b = document.getElementById("connBadge");
         b.className = "badge ok";
@@ -463,7 +472,6 @@
       });
 
       socket.on("dmxFrame", (frame) => {
-        // Update alle 512 DMX-kanalen in het raster
         for (let ch = 1; ch <= 512; ch++) {
           const val = frame[ch - 1] || 0;
           const cell = dmxCells[ch];
@@ -481,7 +489,6 @@
           }
         }
 
-        // Update Pars (CompactPar7Tri: +0 = Dimmer, +1 = R, +2 = G, +3 = B)
         PAR_ADDRESSES.forEach((addr, idx) => {
           const base = addr - 1;
           const dim = (frame[base] || 0) / 255;
@@ -492,7 +499,6 @@
           el.style.backgroundColor = `rgb(${Math.round(r * dim)}, ${Math.round(g * dim)}, ${Math.round(b * dim)})`;
         });
 
-        // Update Spots (SharkSpotOne: +0 = Pan, +2 = Tilt, +5 = Dimmer, +7 = Color)
         SPOTS.forEach((s) => {
           const base = s.addr - 1;
           const pan = frame[base] || 0;
@@ -500,24 +506,7 @@
           const dim = frame[base + 5] || 0;
           const colorVal = frame[base + 7] || 0;
 
-          // Vertaal DMX-waarde van het kleurenwiel naar een kleur in de UI
-          // Vertaal Channel 8 DMX-waarde naar de juiste kleur op het kleurenwiel
-          let spotHex = "#ffffff"; // 0-24: White
-          if (colorVal >= 25 && colorVal <= 50)
-            spotHex = "#ff1744"; // Color 1: Red
-          else if (colorVal >= 51 && colorVal <= 75)
-            spotHex = "#ffea00"; // Color 2: Yellow
-          else if (colorVal >= 76 && colorVal <= 100)
-            spotHex = "#00e5ff"; // Color 3: Cyan
-          else if (colorVal >= 101 && colorVal <= 125)
-            spotHex = "#00e676"; // Color 4: Green
-          else if (colorVal >= 126 && colorVal <= 150)
-            spotHex = "#ff9100"; // Color 5: Orange
-          else if (colorVal >= 151 && colorVal <= 175)
-            spotHex = "#f50057"; // Color 6: Pink/Magenta
-          else if (colorVal >= 176 && colorVal <= 200)
-            spotHex = "#2979ff"; // Color 7: Blue
-          else if (colorVal > 200) spotHex = "#e879f9"; // 201-255: Rainbow
+          const spotHex = getSpotColorHex(colorVal);
 
           document.getElementById(`spot-info-${s.key}`).innerText =
             `Pan: ${pan} | Tilt: ${tilt} | Dim: ${Math.round((dim / 255) * 100)}%`;
@@ -525,14 +514,12 @@
           dot.style.backgroundColor = dim > 0 ? spotHex : "#111";
         });
 
-        // Update Blinders (ch 510 & 511)
         const b1 = frame[509] || 0;
         const b2 = frame[510] || 0;
         document.getElementById("blinder-val").innerText =
           b1 > 0 || b2 > 0 ? `AAN (${b1} / ${b2})` : "UIT";
       });
 
-      // PM2 & Logs polling
       let currentLogKey = "engineOut";
       let cachedLogs = {};
 
