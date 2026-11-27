@@ -1,365 +1,505 @@
 <!doctype html>
-<html lang="en">
+<html lang="nl">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Woeste DMX — Live Monitor</title>
+    <title>Woeste DMX monitor</title>
     <script src="/socket.io/socket.io.js"></script>
     <style>
       :root {
-        --bg: #0f1115;
-        --card: #181b22;
-        --border: #2a2f3a;
-        --text: #e6e8ec;
-        --muted: #8b92a2;
-        --green: #00e676;
-        --red: #ff5252;
-        --amber: #ffab40;
+        --bg: #141414;
+        --panel: #1c1c1c;
+        --line: #2e2e2e;
+        --text: #efefef;
+        --muted: #8c8c8c;
+        --accent: #e5a93c;
+        --green: #38a169;
+        --red: #c53030;
       }
+
       * {
         box-sizing: border-box;
       }
+
       body {
         margin: 0;
-        padding: 20px;
+        padding: 20px 16px;
+        background: var(--bg);
+        color: var(--text);
         font-family:
+          ui-sans-serif,
           system-ui,
           -apple-system,
           sans-serif;
-        background: var(--bg);
-        color: var(--text);
-      }
-      h1 {
-        font-size: 1.3rem;
-        margin: 0 0 16px 0;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-      h2 {
-        font-size: 0.9rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--muted);
-        margin: 0 0 12px 0;
-      }
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-        gap: 16px;
-        margin-bottom: 16px;
-      }
-      .card {
-        background: var(--card);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        padding: 16px;
-      }
-      .badge {
-        display: inline-block;
-        padding: 3px 8px;
-        border-radius: 6px;
-        font-size: 0.78rem;
-        font-weight: 700;
-      }
-      .ok {
-        background: rgba(0, 230, 118, 0.15);
-        color: var(--green);
-      }
-      .err {
-        background: rgba(255, 82, 82, 0.15);
-        color: var(--red);
-      }
-      .warn {
-        background: rgba(255, 171, 64, 0.15);
-        color: var(--amber);
+        font-size: 14px;
+        line-height: 1.45;
       }
 
-      /* State table */
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+      }
+
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 12px;
+        margin-bottom: 16px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      h2 {
+        margin: 0 0 12px 0;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+      }
+
+      a {
+        color: var(--muted);
+      }
+
+      .mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .status-text {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .status-ok {
+        color: #68d391;
+      }
+
+      .status-err {
+        color: #fc8181;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        padding: 16px;
+        margin-bottom: 12px;
+      }
+
+      .grid .panel {
+        margin-bottom: 0;
+      }
+
       .kv {
         display: flex;
         justify-content: space-between;
+        gap: 12px;
         padding: 6px 0;
-        border-bottom: 1px solid var(--border);
-        font-size: 0.9rem;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
       }
+
       .kv:last-child {
         border-bottom: none;
-      }
-      .kv span:last-child {
-        font-family: monospace;
-        font-weight: 600;
+        padding-bottom: 0;
       }
 
-      /* Par Visualizer */
-      .pars-row {
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
-        margin-top: 8px;
-      }
-      .par-lamp {
-        width: 38px;
-        height: 38px;
-        border-radius: 50%;
-        border: 2px solid #444;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 0.7rem;
-        font-weight: bold;
-        color: #fff;
-        text-shadow: 0 1px 2px #000;
-        transition: background-color 0.05s linear;
+      .kv-label {
+        color: var(--muted);
       }
 
-      /* Spots Visualizer */
-      .spots-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 10px;
-      }
-      .spot-box {
-        background: #12141a;
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 10px;
-        font-size: 0.85rem;
-      }
-      .spot-dot {
-        display: inline-block;
-        width: 12px;
-        height: 12px;
-        border-radius: 50%;
-        margin-right: 6px;
-        vertical-align: middle;
-        border: 1px solid #666;
+      .kv-val {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        text-align: right;
       }
 
-      /* PM2 & Logs */
       table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 0.85rem;
+        font-size: 13px;
       }
+
       th,
       td {
         text-align: left;
-        padding: 6px 4px;
-        border-bottom: 1px solid var(--border);
-      }
-      th {
-        color: var(--muted);
-        font-weight: 600;
-      }
-      .tabs {
-        display: flex;
-        gap: 8px;
-        margin-bottom: 10px;
-        flex-wrap: wrap;
-      }
-      .tab {
-        background: #232732;
-        color: var(--text);
-        border: 1px solid var(--border);
-        padding: 5px 10px;
-        border-radius: 6px;
-        cursor: pointer;
-        font-size: 0.8rem;
-      }
-      .tab.active {
-        background: #3b82f6;
-        border-color: #3b82f6;
-      }
-      pre {
-        background: #090a0d;
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 12px;
-        font-size: 0.78rem;
-        line-height: 1.4;
-        max-height: 280px;
-        overflow-y: auto;
-        white-space: pre-wrap;
-        word-break: break-all;
-        margin: 0;
-        color: #cbd5e1;
+        padding: 6px 6px 6px 0;
+        border-bottom: 1px solid var(--line);
       }
 
-      /* DMX Universe Matrix (512 kanalen) */
+      th:last-child,
+      td:last-child {
+        padding-right: 0;
+      }
+
+      th {
+        color: var(--muted);
+        font-weight: 500;
+        font-size: 12px;
+      }
+
+      .sub-label {
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+
+      .pars-row {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+
+      .par-lamp {
+        width: 34px;
+        height: 34px;
+        border: 1px solid #444;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        font-weight: 600;
+        color: #fff;
+        text-shadow: 0 1px 2px #000;
+      }
+
+      .spots-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 8px;
+      }
+
+      .spot-box {
+        background: var(--bg);
+        border: 1px solid var(--line);
+        padding: 10px 12px;
+        font-size: 13px;
+      }
+
+      .spot-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .spot-dot {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border: 1px solid #666;
+        flex-shrink: 0;
+      }
+
+      .spot-info {
+        margin-top: 4px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .panel-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+      }
+
+      .panel-head h2 {
+        margin: 0;
+      }
+
+      .check {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--muted);
+        font-size: 12px;
+        cursor: pointer;
+        user-select: none;
+      }
+
       .dmx-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
         gap: 4px;
-        margin-top: 10px;
       }
+
       .dmx-cell {
-        background: #12141a;
-        border: 1px solid var(--border);
-        border-radius: 4px;
+        background: var(--bg);
+        border: 1px solid var(--line);
         padding: 3px 2px;
         text-align: center;
-        font-family: monospace;
-        font-size: 0.7rem;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
         line-height: 1.2;
         color: var(--muted);
-        transition:
-          background-color 0.05s linear,
-          border-color 0.05s linear;
       }
+
       .dmx-cell.active {
-        border-color: #3b82f6;
-        color: #fff;
-        font-weight: bold;
+        border-color: var(--accent);
+        color: var(--text);
+        font-weight: 600;
       }
+
       .dmx-ch {
-        font-size: 0.6rem;
-        opacity: 0.65;
         display: block;
+        font-size: 9px;
+        opacity: 0.65;
+      }
+
+      .tabs {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+      }
+
+      .tab {
+        background: #252525;
+        color: var(--text);
+        border: 1px solid #3c3c3c;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        cursor: pointer;
+      }
+
+      .tab:hover {
+        border-color: #666;
+      }
+
+      .tab.active {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: #221d12;
+      }
+
+      pre {
+        margin: 0;
+        padding: 12px;
+        background: #0e0e0e;
+        border: 1px solid var(--line);
+        color: #d4d4d4;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        line-height: 1.4;
+        max-height: 260px;
+        overflow: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+
+      .footer {
+        margin-top: 16px;
+        display: flex;
+        justify-content: end;
+        gap: 12px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--muted);
       }
     </style>
   </head>
   <body>
-    <h1>
-      🎛️ Woeste DMX Monitor
-      <span id="connBadge" class="badge err">Engine Offline</span>
-    </h1>
+    <div class="wrap">
+      <div class="header">
+        <h1>Woeste DMX monitor</h1>
+        <span id="connStatus" class="status-text status-err"
+          >engine offline</span
+        >
+      </div>
 
-    <div class="grid">
-      <div class="card">
-        <h2>Active Scene & State</h2>
-        <div class="kv"><span>Palette</span><span id="st-palette">-</span></div>
-        <div class="kv">
-          <span>Spot movement</span><span id="st-spotMove">-</span>
+      <div class="grid">
+        <div class="panel">
+          <h2>Actieve state</h2>
+          <div class="kv">
+            <span class="kv-label">Palette</span
+            ><span class="kv-val" id="st-palette">-</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">Spot beweging</span
+            ><span class="kv-val" id="st-spotMove">-</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">Spot positie</span
+            ><span class="kv-val" id="st-spotPosition">-</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">BPM</span
+            ><span class="kv-val" id="st-bpm">-</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">Master dimmer</span
+            ><span class="kv-val" id="st-master">-</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">Prisma</span
+            ><span class="kv-val" id="st-prism">-</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">Strobe</span
+            ><span class="kv-val" id="st-strobe">-</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">Blinder</span
+            ><span class="kv-val" id="st-blinder">-</span>
+          </div>
         </div>
-        <div class="kv">
-          <span>Spot position</span><span id="st-spotPosition">-</span>
+
+        <div class="panel">
+          <h2>Raspberry Pi Driver</h2>
+          <div class="kv">
+            <span class="kv-label">Driver socket</span>
+            <span class="kv-val" id="drv-socket"
+              ><span class="status-err">offline</span></span
+            >
+          </div>
+          <div class="kv">
+            <span class="kv-label">QuickDMX D1024</span>
+            <span class="kv-val" id="drv-usb"
+              ><span class="status-err">niet verbonden</span></span
+            >
+          </div>
+          <div class="kv">
+            <span class="kv-label">Laatste heartbeat</span>
+            <span class="kv-val" id="drv-seen">-</span>
+          </div>
+          <div class="kv">
+            <span class="kv-label">Melding</span>
+            <span class="kv-val" id="drv-err" style="color: var(--muted)"
+              >-</span
+            >
+          </div>
         </div>
-        <div class="kv">
-          <span>BPM / Master</span><span id="st-bpm">-</span>
-        </div>
-        <div class="kv">
-          <span>Prism / Strobe / Blinder</span><span id="st-fx">-</span>
+
+        <div class="panel">
+          <h2>PM2 processen</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Naam</th>
+                <th>Status</th>
+                <th>CPU</th>
+                <th>RAM</th>
+                <th>Restarts</th>
+              </tr>
+            </thead>
+            <tbody id="pm2-body">
+              <tr>
+                <td colspan="5" style="color: var(--muted)">Laden...</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
 
-      <div class="card">
-        <h2>Hardware & Pi-Driver</h2>
-        <div class="kv">
-          <span>Driver connection</span>
-          <span id="drv-socket"><span class="badge err">Offline</span></span>
+      <div class="panel">
+        <h2>Live output</h2>
+        <div class="sub-label">
+          2x Stage Blinder 2: <strong id="blinder-val" class="mono">UIT</strong>
         </div>
-        <div class="kv">
-          <span>QuickDMX D1024 USB</span>
-          <span id="drv-usb"><span class="badge err">Disconnected</span></span>
+
+        <div class="sub-label">11x CompactPar 7 Tri</div>
+        <div class="pars-row" id="pars-container"></div>
+
+        <div class="sub-label">4x Shark Spot One</div>
+        <div class="spots-grid" id="spots-container"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>DMX universe (ch 1 – 512)</h2>
+          <label class="check">
+            <input
+              type="checkbox"
+              id="chkOnlyActive"
+              onchange="toggleOnlyActive(this.checked)"
+            />
+            Alleen actieve kanalen (&gt; 0)
+          </label>
         </div>
-        <div class="kv">
-          <span>Last heartbeat</span>
-          <span id="drv-seen">-</span>
-        </div>
-        <div class="kv">
-          <span>Message</span>
-          <span id="drv-err" style="color: var(--muted); font-weight: normal"
-            >-</span
+        <div class="dmx-grid" id="dmx-grid"></div>
+      </div>
+
+      <div class="panel">
+        <h2>PM2 logs</h2>
+        <div class="tabs">
+          <button
+            type="button"
+            class="tab active"
+            onclick="selectLog('engineOut', this)"
           >
+            engine-out
+          </button>
+          <button
+            type="button"
+            class="tab"
+            onclick="selectLog('engineErr', this)"
+          >
+            engine-error
+          </button>
+          <button
+            type="button"
+            class="tab"
+            onclick="selectLog('driverOut', this)"
+          >
+            driver-out
+          </button>
+          <button
+            type="button"
+            class="tab"
+            onclick="selectLog('driverErr', this)"
+          >
+            driver-error
+          </button>
         </div>
+        <pre id="log-box">Logs ophalen...</pre>
       </div>
 
-      <div class="card">
-        <h2>PM2 Processes</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Status</th>
-              <th>CPU</th>
-              <th>RAM</th>
-              <th>Restarts</th>
-            </tr>
-          </thead>
-          <tbody id="pm2-body">
-            <tr>
-              <td colspan="5" style="color: var(--muted)">Loading...</td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="footer">
+        <a href="https://github.com/rubenuijtdewilligen/woeste-dmx">
+          © Ruben Uijtdewilligen
+        </a>
       </div>
-    </div>
-
-    <div class="card" style="margin-bottom: 16px">
-      <h2>Live Light Output (30 FPS)</h2>
-      <div style="font-size: 0.8rem; color: var(--muted); margin-bottom: 4px">
-        11x CompactPar 7 Tri + Blinders:
-        <strong id="blinder-val">OFF</strong>
-      </div>
-      <div class="pars-row" id="pars-container"></div>
-
-      <div style="font-size: 0.8rem; color: var(--muted); margin: 16px 0 8px 0">
-        4x Shark Spot One
-      </div>
-      <div class="spots-grid" id="spots-container"></div>
-    </div>
-
-    <div class="card" style="margin-bottom: 16px">
-      <div
-        style="
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 8px;
-        "
-      >
-        <h2 style="margin: 0">Live DMX Universe (Ch 1 – 512)</h2>
-        <label style="font-size: 0.8rem; color: var(--muted); cursor: pointer">
-          <input
-            type="checkbox"
-            id="chkOnlyActive"
-            onchange="toggleOnlyActive(this.checked)"
-          />
-          Alleen actieve kanalen (> 0)
-        </label>
-      </div>
-      <div class="dmx-grid" id="dmx-grid"></div>
-    </div>
-
-    <div class="card">
-      <h2>PM2 Logs (refreshes every 3s)</h2>
-      <div class="tabs">
-        <button class="tab active" onclick="selectLog('engineOut', this)">
-          engine-out
-        </button>
-        <button class="tab" onclick="selectLog('engineErr', this)">
-          engine-error
-        </button>
-        <button class="tab" onclick="selectLog('driverOut', this)">
-          driver-out
-        </button>
-        <button class="tab" onclick="selectLog('driverErr', this)">
-          driver-error
-        </button>
-      </div>
-      <pre id="log-box">Fetching logs...</pre>
     </div>
 
     <script>
       const socket = io();
       const PAR_ADDRESSES = [57, 65, 73, 81, 89, 97, 105, 113, 121, 129, 137];
       const SPOTS = [
-        { key: "frontLeft", label: "Front Left", addr: 43 },
-        { key: "frontRight", label: "Front Right", addr: 1 },
-        { key: "rearLeft", label: "Rear Left", addr: 29 },
-        { key: "rearRight", label: "Rear Right", addr: 15 },
+        { key: "frontLeft", label: "Links voor", addr: 43 },
+        { key: "frontRight", label: "Rechts voor", addr: 1 },
+        { key: "rearLeft", label: "Links achter", addr: 29 },
+        { key: "rearRight", label: "Rechts achter", addr: 15 },
       ];
 
       const SPOT_COLORS = {
-        0: "#ffffff", // White
-        1: "#ff1744", // Red
-        2: "#ffea00", // Yellow
-        3: "#00e5ff", // Cyan
-        4: "#00e676", // Green
-        5: "#ff9100", // Orange
-        6: "#f50057", // Pink
-        7: "#2979ff", // Blue
+        0: "#ffffff",
+        1: "#ff1744",
+        2: "#ffea00",
+        3: "#00e5ff",
+        4: "#00e676",
+        5: "#ff9100",
+        6: "#f50057",
+        7: "#2979ff",
       };
 
       function getSpotColorHex(colorVal) {
@@ -370,7 +510,7 @@
         if (colorVal >= 126 && colorVal <= 150) return SPOT_COLORS[5];
         if (colorVal >= 151 && colorVal <= 175) return SPOT_COLORS[6];
         if (colorVal >= 176 && colorVal <= 200) return SPOT_COLORS[7];
-        if (colorVal > 200) return "#e879f9"; // rainbow
+        if (colorVal > 200) return "#e879f9";
         return SPOT_COLORS[0];
       }
 
@@ -379,7 +519,7 @@
         const el = document.createElement("div");
         el.className = "par-lamp";
         el.id = `par-${i}`;
-        el.innerText = i + 1;
+        el.textContent = String(i + 1);
         parsContainer.appendChild(el);
       });
 
@@ -388,9 +528,13 @@
         const el = document.createElement("div");
         el.className = "spot-box";
         el.innerHTML = `
-          <div><span class="spot-dot" id="spot-dot-${s.key}"></span><strong>${s.label}</strong> (ch ${s.addr})</div>
-          <div style="font-family: monospace; color: var(--muted); margin-top: 4px" id="spot-info-${s.key}">
-            Pan: - | Tilt: - | Dim: -
+          <div class="spot-head">
+            <span class="spot-dot" id="spot-dot-${s.key}"></span>
+            <strong>${s.label}</strong>
+            <span class="mono" style="color: var(--muted); font-size: 12px">(ch ${s.addr})</span>
+          </div>
+          <div class="spot-info" id="spot-info-${s.key}">
+            pan - | tilt - | dim -
           </div>
         `;
         spotsContainer.appendChild(el);
@@ -430,56 +574,65 @@
       function toggleOnlyActive(checked) {
         onlyActiveDmx = checked;
         for (let ch = 1; ch <= 512; ch++) {
-          const val = Number(dmxVals[ch].innerText);
+          const val = Number(dmxVals[ch].textContent);
           dmxCells[ch].style.display =
             onlyActiveDmx && val === 0 ? "none" : "block";
         }
       }
 
+      const connStatus = document.getElementById("connStatus");
       socket.on("connect", () => {
-        const b = document.getElementById("connBadge");
-        b.className = "badge ok";
-        b.innerText = "Engine Online";
+        connStatus.textContent = "engine online";
+        connStatus.className = "status-text status-ok";
       });
 
       socket.on("disconnect", () => {
-        const b = document.getElementById("connBadge");
-        b.className = "badge err";
-        b.innerText = "Engine Offline";
+        connStatus.textContent = "engine offline";
+        connStatus.className = "status-text status-err";
       });
 
       socket.on("state", (st) => {
-        document.getElementById("st-palette").innerText = st.palette;
-        document.getElementById("st-spotMove").innerText = st.spotMove;
-        document.getElementById("st-spotPosition").innerText = st.spotPosition;
-        document.getElementById("st-bpm").innerText =
-          `${st.bpm} BPM / ${st.masterDimmer}%`;
-        document.getElementById("st-fx").innerText =
-          `Prism: ${st.prism ? "ON" : "OFF"} | Strobe: ${st.strobe ? "ON" : "OFF"} | Blinder: ${st.blinder ? "ON" : "OFF"}`;
+        document.getElementById("st-palette").textContent = st.palette;
+        document.getElementById("st-spotMove").textContent = st.spotMove;
+        document.getElementById("st-spotPosition").textContent =
+          st.spotPosition;
+        document.getElementById("st-bpm").textContent = String(st.bpm);
+        document.getElementById("st-master").textContent =
+          `${st.masterDimmer}%`;
+        document.getElementById("st-prism").textContent = st.prism
+          ? "aan"
+          : "uit";
+        document.getElementById("st-strobe").textContent = st.strobe
+          ? "aan"
+          : "uit";
+        document.getElementById("st-blinder").textContent = st.blinder
+          ? "aan"
+          : "uit";
       });
 
       socket.on("driverStatus", (drv) => {
         document.getElementById("drv-socket").innerHTML = drv.socketConnected
-          ? '<span class="badge ok">Connected</span>'
-          : '<span class="badge err">Offline</span>';
+          ? '<span class="status-ok">verbonden</span>'
+          : '<span class="status-err">offline</span>';
         document.getElementById("drv-usb").innerHTML = drv.dmxConnected
-          ? '<span class="badge ok">Active (D1024)</span>'
-          : '<span class="badge err">No USB</span>';
-        document.getElementById("drv-seen").innerText = drv.lastSeen
-          ? new Date(drv.lastSeen).toLocaleTimeString("en-GB")
+          ? '<span class="status-ok">actief (D1024)</span>'
+          : '<span class="status-err">geen USB</span>';
+        document.getElementById("drv-seen").textContent = drv.lastSeen
+          ? new Date(drv.lastSeen).toLocaleTimeString("nl-NL")
           : "-";
-        document.getElementById("drv-err").innerText = drv.error || "No errors";
+        document.getElementById("drv-err").textContent =
+          drv.error || "geen fouten";
       });
 
       socket.on("dmxFrame", (frame) => {
         for (let ch = 1; ch <= 512; ch++) {
           const val = frame[ch - 1] || 0;
           const cell = dmxCells[ch];
-          if (dmxVals[ch].innerText !== String(val)) {
-            dmxVals[ch].innerText = val;
+          if (dmxVals[ch].textContent !== String(val)) {
+            dmxVals[ch].textContent = String(val);
             if (val > 0) {
               cell.classList.add("active");
-              cell.style.backgroundColor = `rgba(59, 130, 246, ${0.12 + (val / 255) * 0.45})`;
+              cell.style.backgroundColor = `rgba(229, 169, 60, ${0.1 + (val / 255) * 0.3})`;
               if (onlyActiveDmx) cell.style.display = "block";
             } else {
               cell.classList.remove("active");
@@ -508,15 +661,15 @@
 
           const spotHex = getSpotColorHex(colorVal);
 
-          document.getElementById(`spot-info-${s.key}`).innerText =
-            `Pan: ${pan} | Tilt: ${tilt} | Dim: ${Math.round((dim / 255) * 100)}%`;
+          document.getElementById(`spot-info-${s.key}`).textContent =
+            `pan ${pan} | tilt ${tilt} | dim ${Math.round((dim / 255) * 100)}%`;
           const dot = document.getElementById(`spot-dot-${s.key}`);
           dot.style.backgroundColor = dim > 0 ? spotHex : "#111";
         });
 
         const b1 = frame[509] || 0;
         const b2 = frame[510] || 0;
-        document.getElementById("blinder-val").innerText =
+        document.getElementById("blinder-val").textContent =
           b1 > 0 || b2 > 0 ? `AAN (${b1} / ${b2})` : "UIT";
       });
 
@@ -529,8 +682,8 @@
           .querySelectorAll(".tab")
           .forEach((t) => t.classList.remove("active"));
         btn.classList.add("active");
-        document.getElementById("log-box").innerText =
-          cachedLogs[currentLogKey] || "No logs...";
+        document.getElementById("log-box").textContent =
+          cachedLogs[currentLogKey] || "Geen logs...";
       }
 
       async function fetchSystem() {
@@ -538,24 +691,25 @@
           const res = await fetch("/api/system");
           const data = await res.json();
           cachedLogs = data.logs || {};
-          document.getElementById("log-box").innerText =
-            cachedLogs[currentLogKey] || "No logs...";
+          document.getElementById("log-box").textContent =
+            cachedLogs[currentLogKey] || "Geen logs...";
 
           const tbody = document.getElementById("pm2-body");
           if (!data.processes || data.processes.length === 0) {
             tbody.innerHTML =
-              '<tr><td colspan="5" style="color: var(--muted)">No PM2 processes found</td></tr>';
+              '<tr><td colspan="5" style="color: var(--muted)">Geen PM2 processen gevonden</td></tr>';
             return;
           }
           tbody.innerHTML = data.processes
             .map((p) => {
-              const badgeClass = p.status === "online" ? "ok" : "err";
+              const statusClass =
+                p.status === "online" ? "status-ok" : "status-err";
               return `<tr>
-                <td><strong>${p.name}</strong></td>
-                <td><span class="badge ${badgeClass}">${p.status}</span></td>
-                <td>${p.cpu}%</td>
-                <td>${p.memoryMB} MB</td>
-                <td>${p.restarts}</td>
+                <td class="mono">${p.name}</td>
+                <td class="mono ${statusClass}">${p.status}</td>
+                <td class="mono">${p.cpu}%</td>
+                <td class="mono">${p.memoryMB} MB</td>
+                <td class="mono">${p.restarts}</td>
               </tr>`;
             })
             .join("");
